@@ -1,0 +1,77 @@
+version: 2
+
+project_name: playlist
+
+before:
+  hooks:
+    - go mod tidy
+    - go test ./...
+
+builds:
+  - id: playlist
+    main: .
+    binary: playlist
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -s -w
+      - -X github.com/jonaaldas/playlist/cmd.version={{ .Version }}
+      - -X github.com/jonaaldas/playlist/cmd.commit={{ .ShortCommit }}
+      - -X github.com/jonaaldas/playlist/cmd.date={{ .Date }}
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "Merge branch"
+
+# Publishes a Homebrew cask to github.com/jonaaldas/homebrew-tap so users can:
+#   brew install jonaaldas/tap/playlist
+# Requires a HOMEBREW_TAP_GITHUB_TOKEN secret (a PAT with `repo` scope on the tap).
+# (goreleaser deprecated `brews`/formulae in favor of `homebrew_casks`.)
+homebrew_casks:
+  - name: playlist
+    binaries:
+      - playlist
+    repository:
+      owner: jonaaldas
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    homepage: "https://github.com/jonaaldas/playlist"
+    description: "Transfer playlists between Spotify and Apple Music, in either direction."
+    commit_author:
+      name: goreleaser-bot
+      email: goreleaser@users.noreply.github.com
+    # The binary is unsigned; strip the Gatekeeper quarantine attribute on
+    # install so macOS doesn't block it.
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/playlist"]
+          end
